@@ -1,14 +1,14 @@
-# 🇮🇳 TrueSeva — Voice-First Citizen Digital Public Infrastructure
+# TrueSeva — Voice-First Citizen Digital Public Infrastructure
 
-> **Democratizing Digital Services for Citizens through Voice and AI**  
-> Book tickets, pay utility bills, and access digital public services simply by speaking.
+> **Democratizing Digital Services for Citizens through Voice, RAG, and AI**  
+> Book travel tickets, pay utility bills, and auto-fill public forms simply by speaking.
 
 ---
 
 > [!IMPORTANT]
 > **HACKATHON DEMO & PROOF OF CONCEPT (PoC) NOTICE**  
 > **TrueSeva is an experimental hackathon demonstration and proof-of-concept prototype.**  
-> It showcases conversational voice interactions, multilingual speech processing, automated slot-filling, and multimodal document extraction. **It is NOT connected to live production government portals, live IRCTC railway booking systems, state electricity DISCOM payment gateways, or live banking switches.** All real-time production integrations, official certifications, and payment settlements are classified under **Future Scope**.
+> It showcases conversational voice interactions, multilingual speech processing, conversation RAG grounding, automated slot-filling, and multimodal in-memory document extraction. **It is NOT connected to live production government portals, live IRCTC railway booking systems, state electricity DISCOM payment gateways, or live banking switches.** All real-time production integrations, official certifications, and payment settlements are classified under **Future Scope**.
 
 ---
 
@@ -39,7 +39,9 @@ Over **800+ million citizens** in rural, semi-urban, and non-English-speaking re
 - **Dual-Language Architecture**:
   - **Spoken Voice**: Generates spoken audio responses in the exact language the user spoke.
   - **Screen Text**: Displays clean, structured confirmations and cards in the user's selected application interface language.
-- **Privacy-First In-Memory Document Auto-Fill**: Users can attach an image or PDF of an identity card or utility bill using an attachment menu; details are parsed entirely in memory without ever writing sensitive citizen files to server storage.
+- **Conversation RAG (Retrieval-Augmented Generation)**: Grounded conversation memory across turns and sessions that prevents the context-reset bug when users ask follow-up questions about timings or fares.
+- **Mandatory Payment Gate (Zero Fake Completion)**: No ticket or bill payment is marked confirmed without authentic Razorpay order creation and signature verification.
+- **Privacy-First In-Memory Document Auto-Fill**: Users can attach an image or PDF of an identity card or utility bill; details are parsed entirely in RAM (`io.BytesIO`) without ever writing sensitive citizen files to server storage, with automatic Aadhaar number masking (`XXXX-XXXX-1234`).
 
 ---
 
@@ -58,22 +60,27 @@ TrueSeva uses a dual-engine architecture to deliver responsive real-time voice a
                       │          React 19 + Vite Frontend       │
                       │  • Top Sticky Call-Style Voice Bar      │
                       │  • Dual-Language UI Display Engine      │
+                      │  • Razorpay Standard Web Checkout       │
                       │  • Attachment (+) Popover Menu          │
                       └────────────────────┬────────────────────┘
                                            │  REST / Audio Streams
                                            ▼
                       ┌─────────────────────────────────────────┐
                       │           FastAPI Backend               │
+                      │  • Stateless In-Memory Audio Processing │
+                      │  • Conversation RAG Grounding Engine    │
+                      │  • HMAC-SHA256 Razorpay Verification    │
                       └─────────────┬───────────────────────────┘
                                     │
-           ┌────────────────────────┴────────────────────────┐
-           ▼                                                 ▼
-┌─────────────────────────────────┐        ┌──────────────────────────────────┐
-│          Groq Engine            │        │         Gemini Pro API           │
-│  • Speech-to-Text Transcription │        │  • Intent Recognition & Slots    │
-│  • Spoken Language Detection    │        │  • Ticket & Bill Flow Guidance   │
-│  • Fast Voice Audio Synthesis   │        │  • In-Memory Multimodal Vision   │
-└─────────────────────────────────┘        └──────────────────────────────────┘
+           ┌────────────────────────┴────────────────────────┬──────────────────────────────────┐
+           ▼                                                 ▼                                  ▼
+┌─────────────────────────────────┐        ┌──────────────────────────────────┐   ┌───────────────────────────┐
+│          Groq Engine            │        │         Gemini Pro API           │   │      MongoDB Atlas        │
+│  • Speech-to-Text Transcription │        │  • Intent Recognition & Slots    │   │      (trueseva_db)        │
+│  • Spoken Language Detection    │        │  • Context-Grounded Turn RAG     │   │ • chat_sessions (state)   │
+│  • Low-Latency Spoken TTS       │        │  • Ticket & Bill Flow Guidance   │   │ • chat_messages (turns)   │
+└─────────────────────────────────┘        │  • In-Memory Multimodal Vision   │   │ • applications (bookings) │
+                                           └──────────────────────────────────┘   └───────────────────────────┘
 ```
 
 ---
@@ -82,23 +89,54 @@ TrueSeva uses a dual-engine architecture to deliver responsive real-time voice a
 
 The current hackathon version showcases **three core conversational flows**:
 
-### 1. 🎫 Ticket Booking Voice Assistant (Demo Flow)
-- Conversational journey for booking **Bus, Train, or Flight**.
-- Collects departure station, destination, date of travel, and passenger count step-by-step.
-- Formulates structured travel queries and displays confirmation summaries.
-- *Status*: Conversational flow and slot-tracking prototype.
+### 1. 🎫 Ticket Booking Voice Assistant (Bus, Train, Flight)
+- Intent-driven journey: asks what the user wants to do, confirms mode, origin, destination, date, and passengers.
+- Runs live candidate travel search and presents candidate trains, timings, and fares.
+- Grounded follow-ups: citizens can ask *"tell me both train timings"* or *"which one is earlier?"* without losing search context.
+- **Mandatory Payment Gate**: When the citizen confirms, status transitions to `ready_to_pay` (`PENDING_PAYMENT`). It opens Razorpay Checkout and assigns a confirmed PNR only after HMAC signature verification.
 
-### 2. ⚡ Electricity Bill Payment (Demo Flow)
+### 2. ⚡ Electricity Bill Payment
 - Guides the citizen through selecting their state electricity board and entering their Consumer ID.
-- Fetches and parses bill amounts, providing verbal confirmation.
-- Includes a sandbox checkout confirmation flow to demonstrate frictionless bill settlement.
-- *Status*: Conversational inquiry and sandbox checkout demo.
+- Fetches and parses bill details, providing verbal confirmation of consumer name, billing cycle, and amount due.
+- Initiates checkout for the exact bill amount and issues an official receipt number (`EB-XXXXX`) saved in MongoDB Atlas.
 
 ### 3. 📄 Document & Photo Auto-Fill (Attachment Menu)
-- Attachment menu allowing users to take a photo, select an image, or upload a document/PDF.
-- In-memory OCR and multimodal extraction via Gemini Vision to auto-extract Name, Date of Birth, ID Number, or Bill details.
+- Attachment popover menu allowing citizens to take a photo via camera, select an image, or upload a document/PDF.
+- In-memory OCR and multimodal extraction via Gemini Vision to auto-extract full verbatim text and structured fields: Name, Date of Birth, Gender, State, District, Address, Masked ID, Consumer Number, and Bill Amount.
+- **Aadhaar Redaction**: Automatically masks all 12-digit numbers to `XXXX-XXXX-1234` before displaying or storing.
 - Zero disk storage (`io.BytesIO`) for maximum citizen privacy.
-- *Status*: Functional in-memory extraction demo.
+
+---
+
+## 🧠 Conversation RAG & Persistence Architecture
+
+### The Context-Reset Problem & The Solution
+In standard slot-filling bots, when candidate travel options are presented and the user asks a follow-up question (such as *"tell me both train timings"* or *"what is the fare?"*), the state machine resets and asks for origin and destination again.
+
+TrueSeva solves this with **Turn-by-Turn RAG Grounding**:
+1. **Immediate Ingestion**: Incoming user utterances are saved immediately to `chat_messages` in MongoDB Atlas.
+2. **Context Assembly**: `retrieve_user_context_rag()` loads:
+   - The active session's recent message history (last 15 turns).
+   - Current active slots and `offered_options` (candidate trains, timings, fares).
+   - Past conversation turns and verified bookings across sessions for the same user.
+3. **Prompt Grounding**: Injects `[Current Session & Active State]` and `[Retrieved Past Context]` into Gemini Pro.
+4. **Follow-Up Answering**: Follow-ups are answered directly from context without resetting the booking flow.
+
+### MongoDB Collections (`trueseva_db`)
+- `chat_sessions`: Tracks `session_id`, `user_id`, `active_flow`, `active_state`, `context_slots`, `offered_options`, and timestamps.
+- `chat_messages`: Stores `session_id`, `user_id`, `role`, `display_text`, `spoken_text`, `detected_language`, `metadata`, and timestamps.
+- `applications`: Persists verified bookings and bill payment receipts with payment IDs, PNRs, and delivery statuses.
+
+---
+
+## 💳 Real Razorpay Payment Gate (Zero Fake Completion)
+
+- **Elimination of Fake Submissions**: No booking or bill settlement is marked `CONFIRMED` or `PAID` without verified payment.
+- **Two-Step Order Lifecycle**:
+  1. `POST /api/create-order`: Generates a real Razorpay order ID for the exact fare/bill amount in paise.
+  2. `POST /api/verify-payment`: Verifies the cryptographic HMAC-SHA256 signature using `RAZORPAY_KEY_SECRET`.
+- **Honest Delivery Status**: Clearly records that live IRCTC railway ticket and WhatsApp dispatch is classified under Future Scope (PoC demo mode), never falsely claiming an external e-ticket was sent.
+- **Failure Recovery**: If payment is cancelled (`modal.ondismiss`) or fails, status remains `PENDING_PAYMENT` with an immediate retry button.
 
 ---
 
@@ -121,24 +159,60 @@ Because TrueSeva is currently an early-stage prototype, all production integrati
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: React 19, Vite, Tailwind CSS, Lucide React, Web Speech API, Web Audio API
-- **Backend**: FastAPI, Uvicorn, Python 3.12+, Pydantic
+- **Frontend**: React 19, Vite, Tailwind CSS, Lucide React, Web Speech API, Web Audio API, Razorpay Checkout SDK
+- **Backend**: FastAPI, Uvicorn, Python 3.12+, Pydantic, PyPDF, Pillow, HTTPX
+- **Database**: MongoDB Atlas (`trueseva_db`)
 - **AI & Speech Providers**:
-  - **Groq API**: High-speed speech-to-text transcription and low-latency voice responses
-  - **Google Gemini API**: Gemini 2.5 Flash / Pro for multimodal document understanding and structured slot tracking
-- **Storage & Privacy**: In-memory byte streaming (`io.BytesIO`) with zero temporary file writes to disk
+  - **Groq API**: High-speed speech-to-text transcription (`whisper-large-v3`) and spoken vernacular voice synthesis
+  - **Google Gemini API**: Gemini 2.5 Pro / Flash for structured reasoning, conversation RAG, and in-memory multimodal document extraction
+- **Payments**: Razorpay Standard Web Checkout with HMAC-SHA256 backend signature verification
+- **Deployment**: Docker, Docker Compose, Render (Backend Web Service), Vercel (Frontend SPA)
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Cloud Deployment Guide
+
+### 1. Deploy Backend to Render (`render.com`)
+1. Create a **New Web Service** connected to your repository on [Render](https://dashboard.render.com).
+2. Configure settings:
+   - **Name:** `trueseva-backend`
+   - **Root Directory:** `backend`
+   - **Runtime:** `Python 3`
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+3. Add Environment Variables:
+   - `PYTHON_VERSION`: `3.12.0`
+   - `DATABASE_NAME`: `trueseva_db`
+   - `MONGODB_URI`: Your MongoDB Atlas URI
+   - `GEMINI_API_KEY`: Your Gemini API Key
+   - `GROQ_API_KEY`: Your Groq API Key
+   - `RAZORPAY_KEY_ID`: Your Razorpay Key ID
+   - `RAZORPAY_KEY_SECRET`: Your Razorpay Key Secret
+4. Deploy and copy your Render URL (e.g., `https://trueseva-backend.onrender.com`).
+5. Verify health: `https://trueseva-backend.onrender.com/health`.
+
+### 2. Deploy Frontend to Vercel (`vercel.com`)
+1. Import your repository on [Vercel](https://vercel.com/new).
+2. Configure settings:
+   - **Framework Preset:** `Vite`
+   - **Root Directory:** `frontend`
+3. Add Environment Variables:
+   - `VITE_API_BASE_URL`: Your Render backend URL (e.g. `https://trueseva-backend.onrender.com` — *no trailing slash*)
+   - `VITE_CLERK_PUBLISHABLE_KEY`: Your Clerk publishable key (`pk_test_...`)
+   - `VITE_RAZORPAY_KEY_ID`: Your Razorpay Key ID (`rzp_test_...`)
+4. Click **Deploy**. Vercel will build the frontend using `frontend/vercel.json` rewrite routing.
+
+---
+
+## 💻 Local Getting Started
 
 ### Option A: One-Command Docker Setup (Zero Keys / Keyless Sandbox Mode)
 
-You can launch TrueSeva immediately using Docker Compose without needing any API keys. The application automatically starts in a keyless demonstration mode:
+You can launch TrueSeva immediately using Docker Compose without needing any API keys. The application automatically starts in keyless demonstration mode:
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/TrueSeva.git
+git clone https://github.com/vinaysimhareddy/TrueSeva.git
 cd TrueSeva
 
 # Run directly with Docker Compose (No .env file or API keys required)
@@ -155,11 +229,6 @@ docker compose up --build
 #### Prerequisites
 - Node.js (v18+)
 - Python (v3.10+)
-- (Optional) API Keys for live external integrations:
-  - `GROQ_API_KEY` (Groq speech transcription & voice)
-  - `GEMINI_API_KEY` (Google Gemini Pro reasoning & multimodal vision)
-  - `MONGODB_URI` (MongoDB Atlas chat persistence)
-  - `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET` (Razorpay payment gateway)
 
 #### 1. Backend Setup
 ```bash
@@ -179,9 +248,6 @@ cp ../.env.example .env
 
 # Run FastAPI server (from backend directory)
 uvicorn app.main:app --reload --port 8000
-
-# Or from project root:
-# uvicorn backend.app.main:app --reload --port 8000
 ```
 - API Health Check: `http://localhost:8000/health`
 - Swagger Documentation: `http://localhost:8000/docs`
