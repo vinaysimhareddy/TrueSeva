@@ -1,51 +1,51 @@
-# 🇮🇳 TrueSeva (ट्रू सेवा) — Voice-First Citizen Digital Public Infrastructure
+# 🇮🇳 TrueSeva — Voice-First Citizen Digital Public Infrastructure
 
-> **Democratizing Digital Services for Bharat through Voice & AI**  
-> बोलकर टिकट बुक करें, बिल भरें और सरकारी सेवाओं का लाभ उठाएं।
+> **Democratizing Digital Services for Citizens through Voice and AI**  
+> Book tickets, pay utility bills, and access digital public services simply by speaking.
 
 ---
 
 > [!IMPORTANT]
 > **HACKATHON DEMO & PROOF OF CONCEPT (PoC) NOTICE**  
-> **TrueSeva is currently an experimental hackathon demonstration and proof-of-concept prototype.**  
-> It showcases conversational voice interactions, multilingual speech synthesis, AI slot-filling, and multimodal document extraction. **It is NOT connected to live production government mainframes, live IRCTC ticket reservation engines, state DISCOM billing gateways, or live banking production switches.** All real-time production integrations, official certifications, and payment settlements are classified under **Future Scope**.
+> **TrueSeva is an experimental hackathon demonstration and proof-of-concept prototype.**  
+> It showcases conversational voice interactions, multilingual speech processing, automated slot-filling, and multimodal document extraction. **It is NOT connected to live production government portals, live IRCTC railway booking systems, state electricity DISCOM payment gateways, or live banking switches.** All real-time production integrations, official certifications, and payment settlements are classified under **Future Scope**.
 
 ---
 
-## 📌 Problem Statement: The Digital Divide in Bharat
+## 📌 Problem Statement: The Digital Divide
 
-Over **800+ million citizens** in rural, semi-urban, and non-English-speaking regions of India face steep barriers when accessing essential digital public infrastructure and utility services:
+Over **800+ million citizens** in rural, semi-urban, and non-English-speaking regions face steep barriers when accessing essential digital public infrastructure and utility services:
 
-1. **Language & Literacy Barrier**:
-   - Most government, utility, and ticketing portals are designed primarily in formal, bureaucratic English or rigid standard regional scripts.
-   - Complex multi-field forms, confusing dropdowns, and technical jargon alienate semi-literate or elderly citizens.
+1. **Language and Literacy Barrier**:
+   - Most government, utility, and ticketing portals are designed primarily in formal, bureaucratic language with complex interfaces.
+   - Dense multi-field forms, confusing dropdown menus, and technical terminology alienate semi-literate, non-technical, or elderly citizens.
 
-2. **The Cyber Café & Intermediary Trap**:
-   - To book a basic train ticket, pay an electricity bill, or apply for a certificate, rural citizens frequently travel 10–20 kilometers to the nearest cyber café or CSC center.
-   - Intermediaries often charge steep unofficial fees (₹50 to ₹250 per transaction/form) and manual typing errors can lead to rejected applications.
+2. **The Cyber Cafe and Intermediary Trap**:
+   - To book a train ticket, pay an electricity bill, or submit an application, rural citizens frequently travel 10 to 20 kilometers to the nearest cyber cafe or service kiosk.
+   - Intermediaries often charge unofficial convenience fees (ranging from 50 to 250 Rupees per transaction), and manual data-entry errors frequently cause application rejections.
 
-3. **Complex, Fragmented Portals**:
-   - Citizens must navigate separate apps and websites for train tickets (IRCTC), state transport buses, electricity boards (state DISCOMs), and exam registrations.
-   - Typing on small mobile keyboards is frustrating, error-prone, and exclusionary for users unfamiliar with standard digital interfaces.
+3. **Complex, Fragmented Platforms**:
+   - Citizens must navigate separate apps and websites for railway bookings, state transport buses, electricity boards, and examination registrations.
+   - Typing on small mobile keyboards is frustrating, error-prone, and exclusionary for users unfamiliar with standard smartphone input methods.
 
 ---
 
 ## 💡 What We Are Solving (Our Vision)
 
-**TrueSeva** bridges this digital divide with a **voice-first, multimodal conversational assistant** that allows any citizen to access digital services simply by **talking in their mother tongue**.
+**TrueSeva** bridges this digital divide with an **accessible, voice-first conversational assistant** that enables citizens to access digital services simply by **speaking in their native language**.
 
-- **Speak Naturally, No Typing Needed**: Citizens speak casually in their everyday vernacular (**Hindi, Hinglish, Telugu, Tamil, Marathi, Bengali, or English**). TrueSeva understands intent, extracts key details, and handles the flow.
-- **Continuous Call-Style Voice**: Modeled like a phone call with continuous listening, barge-in interruption (users can speak while AI talks), and auto-play vernacular responses.
+- **Speak Naturally Without Typing**: Citizens can speak naturally in their preferred spoken tongue (such as Hindi, Telugu, Tamil, Marathi, Bengali, or English). TrueSeva recognizes user intent, extracts required information step-by-step, and completes the flow.
+- **Continuous Call-Style Voice Experience**: Modeled after a natural phone call with continuous listening, barge-in interruption (users can speak while the AI is responding), and automatic voice audio playback.
 - **Dual-Language Architecture**:
-  - **Spoken Voice**: Answers aloud in the exact dialect/language the user spoke.
-  - **Screen Text**: Displays clear, structured confirmations in the user's chosen UI language.
-- **Privacy-First In-Memory Document Auto-Fill**: Users can attach an image or PDF of an ID or bill through a clean attachment menu; fields are extracted in-memory (`io.BytesIO`) without ever saving sensitive documents to disk.
+  - **Spoken Voice**: Generates spoken audio responses in the exact language the user spoke.
+  - **Screen Text**: Displays clean, structured confirmations and cards in the user's selected application interface language.
+- **Privacy-First In-Memory Document Auto-Fill**: Users can attach an image or PDF of an identity card or utility bill using an attachment menu; details are parsed entirely in memory without ever writing sensitive citizen files to server storage.
 
 ---
 
-## 🏗️ System Architecture & AI Split
+## 🏗️ System Architecture & AI Pipeline
 
-TrueSeva uses a dual-engine architecture to ensure responsive real-time voice and deep reasoning:
+TrueSeva uses a dual-engine architecture to deliver responsive real-time voice and contextual reasoning:
 
 ```
                       ┌─────────────────────────────────────────┐
@@ -56,9 +56,9 @@ TrueSeva uses a dual-engine architecture to ensure responsive real-time voice an
                                            ▼
                       ┌─────────────────────────────────────────┐
                       │          React 19 + Vite Frontend       │
-                      │  • Top Sticky Call-Style Voice Controls │
+                      │  • Top Sticky Call-Style Voice Bar      │
                       │  • Dual-Language UI Display Engine      │
-                      │  • ChatGPT-Style Attachment (+) Menu    │
+                      │  • Attachment (+) Popover Menu          │
                       └────────────────────┬────────────────────┘
                                            │  REST / Audio Streams
                                            ▼
@@ -70,9 +70,9 @@ TrueSeva uses a dual-engine architecture to ensure responsive real-time voice an
            ▼                                                 ▼
 ┌─────────────────────────────────┐        ┌──────────────────────────────────┐
 │          Groq Engine            │        │         Gemini Pro API           │
-│  • Voice-to-Text (STT Whisper)  │        │  • Intent Recognition & Slots    │
-│  • Spoken Dialect Detection     │        │  • Ticket & Bill Flow Guidance   │
-│  • Fast Vernacular Voice Audio  │        │  • In-Memory Multimodal Vision   │
+│  • Speech-to-Text Transcription │        │  • Intent Recognition & Slots    │
+│  • Spoken Language Detection    │        │  • Ticket & Bill Flow Guidance   │
+│  • Fast Voice Audio Synthesis   │        │  • In-Memory Multimodal Vision   │
 └─────────────────────────────────┘        └──────────────────────────────────┘
 ```
 
@@ -84,38 +84,38 @@ The current hackathon version showcases **three core conversational flows**:
 
 ### 1. 🎫 Ticket Booking Voice Assistant (Demo Flow)
 - Conversational journey for booking **Bus, Train, or Flight**.
-- Collects departure, destination, date of travel, and passenger count step-by-step.
-- Formulates structured search queries and displays confirmation summaries.
-- *Status*: Conversational flow & slot-tracking prototype.
+- Collects departure station, destination, date of travel, and passenger count step-by-step.
+- Formulates structured travel queries and displays confirmation summaries.
+- *Status*: Conversational flow and slot-tracking prototype.
 
 ### 2. ⚡ Electricity Bill Payment (Demo Flow)
-- Guides the user through selecting their state/DISCOM board and providing their Consumer ID.
-- Parses bill amount and provides voice verification.
-- Integrated with sandbox checkout confirmation to illustrate frictionless bill settlement.
-- *Status*: Conversational inquiry & mock checkout demo.
+- Guides the citizen through selecting their state electricity board and entering their Consumer ID.
+- Fetches and parses bill amounts, providing verbal confirmation.
+- Includes a sandbox checkout confirmation flow to demonstrate frictionless bill settlement.
+- *Status*: Conversational inquiry and sandbox checkout demo.
 
-### 3. 📄 Document & Photo Auto-Fill (ChatGPT-Style Attachment)
-- Built-in `+` menu allowing users to take a photo, upload an image, or upload a document/PDF.
+### 3. 📄 Document & Photo Auto-Fill (Attachment Menu)
+- Attachment menu allowing users to take a photo, select an image, or upload a document/PDF.
 - In-memory OCR and multimodal extraction via Gemini Vision to auto-extract Name, Date of Birth, ID Number, or Bill details.
-- Zero disk storage (`io.BytesIO`) for data privacy.
-- *Status*: Fully functional in-memory extraction demo.
+- Zero disk storage (`io.BytesIO`) for maximum citizen privacy.
+- *Status*: Functional in-memory extraction demo.
 
 ---
 
 ## 🔮 Future Scope (Roadmap for Real-World Deployment)
 
-Because this is currently a proof-of-concept demo, all live enterprise integrations and production scaling features are planned for future development:
+Because TrueSeva is currently an early-stage prototype, all production integrations and enterprise scaling features are planned for future phases:
 
 | Domain | Planned Real-World Implementation |
 |---|---|
-| **Live Railway / IRCTC Integration** | Official partnership integration with CRIS / IRCTC APIs for live seat inventory, real PNR generation, and automated Tatkal bookings. |
-| **State Bus & Airline APIs** | Direct tie-ins with ONDC Network, state transport corporations (MSRTC, TSRTC, APSRTC, UPSRTC), and global flight distribution systems (GDS). |
-| **Bharat BillPay (BBPS)** | Certified NPCI Bharat Bill Payment System (BBPS) switch integration for real-time bill fetching and instant receipt generation across 20,000+ utility billers. |
-| **Government Certificate Issuance** | Direct API linkage with State e-District portals and DigiLocker to submit verified applications for Income, Caste, and Domicile certificates. |
-| **Voice-Authenticated UPI Payments** | Integration with NPCI's **UPI 123PAY** and sound-based payment tokens for seamless, biometric/voice-authorized debiting without smartphone app hopping. |
-| **Offline Voice AI (Edge Models)** | Edge-quantized on-device STT and TTS models to support users in remote rural areas with intermittent 2G/3G internet connectivity. |
-| **22 Scheduled Indian Languages** | Expansion of speech recognition and synthesis pipelines to cover all 22 Eighth Schedule Indian languages and local regional dialects. |
-| **Accessible Hardware Terminals** | Deployment of TrueSeva software onto low-cost kiosk hardware at Panchayat offices and post offices. |
+| **Live Railway / IRCTC Integration** | Official partnership integration with CRIS / IRCTC APIs for live train seat inventory, real PNR generation, and automated ticket confirmation. |
+| **State Bus & Airline APIs** | Direct integrations with the open mobility network (ONDC), state road transport corporations, and global flight distribution systems (GDS). |
+| **Bharat BillPay (BBPS)** | Certified NPCI Bharat Bill Payment System switch integration for real-time bill fetching and instant receipt generation across utility billers nationwide. |
+| **Government Certificate Issuance** | Direct API linkage with State e-District administration portals and DigiLocker to submit verified applications for citizen certificates. |
+| **Voice-Authenticated UPI Payments** | Integration with NPCI voice payment standards (such as UPI 123PAY) for secure, voice-authorized payment debits without smartphone app switching. |
+| **Offline Voice AI (Edge Models)** | Quantized on-device speech-to-text and text-to-speech models to support rural users in areas with low or intermittent internet connectivity. |
+| **All Scheduled Languages** | Broadening speech recognition and synthesis pipelines to support all officially recognized regional languages and spoken dialects. |
+| **Public Kiosk Terminals** | Adapting the TrueSeva software for low-cost hardware terminals deployed at village council offices and post offices. |
 
 ---
 
@@ -124,7 +124,7 @@ Because this is currently a proof-of-concept demo, all live enterprise integrati
 - **Frontend**: React 19, Vite, Tailwind CSS, Lucide React, Web Speech API, Web Audio API
 - **Backend**: FastAPI, Uvicorn, Python 3.12+, Pydantic
 - **AI & Speech Providers**:
-  - **Groq API**: High-speed speech-to-text (Whisper-large-v3) & low-latency conversational responses
+  - **Groq API**: High-speed speech-to-text transcription and low-latency voice responses
   - **Google Gemini API**: Gemini 2.5 Flash / Pro for multimodal document understanding and structured slot tracking
 - **Storage & Privacy**: In-memory byte streaming (`io.BytesIO`) with zero temporary file writes to disk
 
@@ -136,8 +136,8 @@ Because this is currently a proof-of-concept demo, all live enterprise integrati
 - Node.js (v18+)
 - Python (v3.10+)
 - API Keys:
-  - `GROQ_API_KEY` (from [Groq Console](https://console.groq.com/))
-  - `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/))
+  - `GROQ_API_KEY` (from the Groq Developer Console)
+  - `GEMINI_API_KEY` (from Google AI Studio)
 
 ### 1. Backend Setup
 ```bash
@@ -179,13 +179,13 @@ npm run dev
 
 ## 👥 Target Users & Impact
 
-- **Elderly Citizens**: Who struggle with small fonts, touch screens, and complex authentication flows.
-- **Rural Artisans & Farmers**: Who are comfortable expressing their requirements orally in vernacular dialects.
-- **Migrant Workers**: Who need fast, honest travel ticketing and bill settlements without paying extortionate agent commissions.
-- **First-Time Internet Users**: Introducing digital dignity by making public services as accessible as a phone conversation.
+- **Elderly Citizens**: Who struggle with small fonts, touch screens, and complex multi-step mobile apps.
+- **Rural Workers & Farmers**: Who are comfortable expressing their requests verbally in their mother tongue rather than typing.
+- **Migrant Workers**: Who need fast, transparent travel bookings and bill payments without paying third-party agent markups.
+- **First-Time Internet Users**: Providing digital dignity by making public services as accessible as a phone call.
 
 ---
 
 ## ⚖️ Disclaimer
 
-This repository is an academic/hackathon prototype developed for demonstration purposes. Product names, agency logos, and trademarks (e.g., IRCTC, Aadhaar, DigiLocker, Razorpay) are used strictly for conceptual illustration of public user journeys.
+This repository is an academic and hackathon prototype developed solely for demonstration purposes. Product names, agency logos, and trademarks (such as IRCTC, Aadhaar, DigiLocker, Razorpay) are referenced strictly for conceptual illustration of public user journeys.
