@@ -66,78 +66,6 @@ export default function ResumeUploadModal({
     }
   };
 
-  // Synthetic sample PDF generator for instant testing
-  const handleLoadSampleResume = async () => {
-    setIsParsing(true);
-    setErrorMessage('');
-
-    // Generate valid in-memory PDF structure
-    const sampleText = `%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
-4 0 obj << /Length 260 >> stream
-BT
-/F1 16 Tf 50 720 Td (SUNIL SHARMA) Tj
-/F1 12 Tf 0 -25 Td (Email: sunil.sharma@trueseva.in | Phone: +91 9876543210) Tj
-0 -30 Td (EDUCATION: Bachelor of Computer Applications (BCA) - 2024) Tj
-0 -30 Td (SKILLS: MS Office, Fast Typing (35 wpm), Data Entry, Citizen Support) Tj
-0 -30 Td (EXPERIENCE: 1.5 Years as Panchayat Computer Assistant) Tj
-ET
-endstream endobj
-5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
-xref
-0 6
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000244 00000 n 
-0000000557 00000 n 
-trailer << /Size 6 /Root 1 0 R >>
-startxref
-634
-%%EOF`;
-
-    const blob = new Blob([sampleText], { type: 'application/pdf' });
-    setFile({ name: 'Sunil_Sharma_Resume.pdf' });
-
-    try {
-      const res = await parseResumePdf({
-        pdfBlob: blob,
-        filename: 'Sunil_Sharma_Resume.pdf',
-        language,
-      });
-
-      setParsedData(res.data || {
-        full_name: 'Sunil Sharma',
-        email: 'sunil.sharma@trueseva.in',
-        phone: '9876543210',
-        education: 'Bachelor of Computer Applications (BCA)',
-        skills: ['MS Office', 'Typing (35 wpm)', 'Data Entry', 'Citizen Support'],
-        experience: '1.5 Years as Panchayat Computer Assistant',
-        summary: 'Experienced computer assistant skilled in documentation and public services.',
-      });
-
-      if (res.available_jobs) {
-        setJobListings(res.available_jobs);
-      }
-      setIsParsing(false);
-    } catch (err) {
-      console.error('[ResumeUpload] Sample error:', err);
-      setIsParsing(false);
-      setParsedData({
-        full_name: 'Sunil Sharma',
-        email: 'sunil.sharma@trueseva.in',
-        phone: '9876543210',
-        education: 'Bachelor of Computer Applications (BCA)',
-        skills: ['MS Office', 'Typing (35 wpm)', 'Data Entry', 'Citizen Support'],
-        experience: '1.5 Years as Panchayat Computer Assistant',
-        summary: 'Experienced computer assistant skilled in documentation and public services.',
-      });
-    }
-  };
-
   const handleApply = async () => {
     const selectedJob = jobListings.find((j) => j.id === selectedJobId) || jobListings[0];
     if (!selectedJob) return;
@@ -234,13 +162,6 @@ startxref
                     className="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-sm font-medium transition-colors shadow-sm"
                   >
                     Select PDF Resume
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLoadSampleResume}
-                    className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-sm font-medium transition-colors shadow-sm"
-                  >
-                    Try Sample Resume (Sunil Sharma)
                   </button>
                 </div>
               )}

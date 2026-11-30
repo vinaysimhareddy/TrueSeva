@@ -59,8 +59,8 @@ def validate_audio_file(file_bytes: bytes, filename: str) -> Tuple[bool, Optiona
 def transcribe_with_groq(file_bytes: bytes, filename: str, content_type: str) -> Optional[str]:
     """Transcribes audio using Groq Whisper (model='whisper-large-v3')."""
     groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not groq_api_key:
-        logger.info("[STT] GROQ_API_KEY not configured. Skipping Groq Whisper.")
+    if not groq_api_key or "your_" in groq_api_key or "placeholder" in groq_api_key:
+        logger.info("[STT] GROQ_API_KEY not configured or placeholder ('key not set'). Skipping Groq Whisper.")
         return None
 
     try:
@@ -89,8 +89,8 @@ def transcribe_with_groq(file_bytes: bytes, filename: str, content_type: str) ->
 def transcribe_with_gemini(file_bytes: bytes, filename: str, content_type: str) -> Optional[str]:
     """Fallback: Transcribes audio using Google Gemini API (`GEMINI_API_KEY`)."""
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not gemini_key:
-        logger.warning("[STT] GEMINI_API_KEY not configured. Cannot perform Gemini audio fallback.")
+    if not gemini_key or "your_" in gemini_key or "placeholder" in gemini_key:
+        logger.warning("[STT] GEMINI_API_KEY not configured or placeholder ('key not set'). Cannot perform Gemini audio fallback.")
         return None
 
     ext = Path(filename).suffix.lower() or ".webm"

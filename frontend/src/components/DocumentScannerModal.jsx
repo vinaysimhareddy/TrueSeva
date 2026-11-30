@@ -83,84 +83,6 @@ export default function DocumentScannerModal({
     reader.readAsDataURL(file);
   };
 
-  // Generate a sample synthetic Indian ID for demo / testing
-  const handleLoadSampleAadhaar = () => {
-    setErrorMessage('');
-    const sampleCanvas = document.createElement('canvas');
-    sampleCanvas.width = 856;
-    sampleCanvas.height = 540;
-    const ctx = sampleCanvas.getContext('2d');
-
-    // Background gradient for Indian Aadhaar card
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillRect(0, 0, 856, 540);
-
-    // Top Header: Government of India / Bharat Sarkar
-    ctx.fillStyle = '#C2410C';
-    ctx.fillRect(0, 0, 856, 45);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 20px "Noto Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('भारत सरकार / Government of India', 428, 30);
-
-    // Ashoka Emblem / Card Header
-    ctx.fillStyle = '#0F172A';
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 22px "Noto Sans", sans-serif';
-    ctx.fillText('Unique Identification Authority of India', 160, 95);
-    ctx.font = '16px sans-serif';
-    ctx.fillStyle = '#475569';
-    ctx.fillText('Enrollment No / Citizen ID', 160, 125);
-
-    // Photo Box Placeholder
-    ctx.fillStyle = '#E2E8F0';
-    ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = 2;
-    ctx.fillRect(40, 160, 150, 180);
-    ctx.strokeRect(40, 160, 150, 180);
-    ctx.fillStyle = '#64748B';
-    ctx.font = '14px sans-serif';
-    ctx.fillText('[CITIZEN PHOTO]', 55, 255);
-
-    // Citizen Details (Typical Aadhaar format)
-    ctx.fillStyle = '#0F172A';
-    ctx.font = 'bold 22px "Noto Sans", sans-serif';
-    ctx.fillText('रमेश कुमार / Ramesh Kumar', 220, 185);
-
-    ctx.font = '18px "Noto Sans", sans-serif';
-    ctx.fillStyle = '#1E293B';
-    ctx.fillText('जन्म तिथि / DOB: 14/08/1992', 220, 230);
-    ctx.fillText('लिंग / Gender: पुरुष / Male', 220, 275);
-    ctx.fillText('पता / Address: H.No 142, Sector 12, RK Puram, New Delhi - 110022', 220, 320);
-
-    // Bottom Aadhaar Number & QR Code (Will be redacted by canvas)
-    ctx.font = 'bold 26px "Source Code Pro", monospace';
-    ctx.fillStyle = '#0F172A';
-    ctx.fillText('9182 3456 7890', 250, 420);
-
-    // QR Code square
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(660, 200, 140, 140);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(680, 220, 30, 30);
-    ctx.fillRect(750, 220, 30, 30);
-    ctx.fillRect(680, 290, 30, 30);
-
-    // Bottom Bar (Tricolor)
-    ctx.fillStyle = '#16A34A';
-    ctx.fillRect(0, 520, 856, 20);
-
-    const dataUrl = sampleCanvas.toDataURL('image/jpeg', 0.95);
-    setSelectedImage(dataUrl);
-
-    const img = new Image();
-    img.onload = () => {
-      imageRef.current = img;
-      setImageLoaded(true);
-    };
-    img.src = dataUrl;
-  };
-
   const handleExtract = () => {
     if (!canvasRef.current) return;
     setIsProcessing(true);
@@ -256,13 +178,6 @@ export default function DocumentScannerModal({
                   className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-sm font-medium transition-colors shadow-sm"
                 >
                   Choose Image / Capture Photo
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLoadSampleAadhaar}
-                  className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-sm font-medium transition-colors shadow-sm"
-                >
-                  Try Sample Aadhaar Card
                 </button>
               </div>
 

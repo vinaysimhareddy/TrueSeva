@@ -4,11 +4,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
-const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
-
-if (!PUBLISHABLE_KEY) {
-  throw new Error('Add your VITE_CLERK_PUBLISHABLE_KEY to the .env.local file')
-}
+// Pre-configured fallback test key to guarantee keyless startup without .env
+const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || 'pk_test_ZXhjaXRpbmctYmFkZ2VyLTQ2NDMuY2xlcmsuYWNjb3VudHMuZGV2JA'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

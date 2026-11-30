@@ -34,8 +34,8 @@ def clean_speech_text(text: str) -> str:
 def call_gemini_json(prompt: str) -> Optional[Dict[str, Any]]:
     """Calls Google Gemini API configured for JSON output."""
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not gemini_key:
-        logger.warning("[Gemini] GEMINI_API_KEY is not configured.")
+    if not gemini_key or "your_" in gemini_key or "placeholder" in gemini_key:
+        logger.warning("[Gemini] GEMINI_API_KEY is not configured or placeholder ('key not set').")
         return None
 
     for model_name in GEMINI_MODELS:

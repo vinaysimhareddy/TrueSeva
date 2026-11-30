@@ -15,6 +15,12 @@ from .database import (
     save_job_application,
     get_all_job_applications
 )
+from .chat_persistence import (
+    create_chat_session,
+    get_chat_session,
+    get_user_chat_sessions,
+    get_session_messages
+)
 from .stt import process_audio_stt
 from .razorpay_service import create_razorpay_order, verify_razorpay_payment_signature
 from .document_ocr import extract_document_data_in_memory
@@ -81,6 +87,30 @@ def health_check():
         "mongodb_connected": is_db_connected()
     }
 
+class NewSessionRequest(BaseModel):
+    user_id: Optional[str] = "anonymous"
+    title: Optional[str] = "New Chat"
+
+@app.post("/api/chat/session/new")
+def create_new_session(req: Optional[NewSessionRequest] = None):
+    uid = req.user_id if req else "anonymous"
+    title = req.title if req and req.title else "New Chat"
+    sess = create_chat_session(user_id=uid, title=title)
+    return sess
+
+@app.get("/api/chat/history/{user_id}")
+def get_user_chat_history(user_id: str):
+    sessions = get_user_chat_sessions(user_id)
+    return {"user_id": user_id, "sessions": sessions}
+
+@app.get("/api/chat/session/{session_id}")
+def get_single_chat_session(session_id: str):
+    sess = get_chat_session(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found")
+    messages = get_session_messages(session_id)
+    return {"session": sess, "messages": messages}
+
 @app.post("/api/chat/turn", response_model=ChatResponse)
 @app.post("/api/chat", response_model=ChatResponse)
 def handle_chat_turn(request: ChatRequest):
@@ -100,11 +130,13 @@ async def handle_transcribe(audio_file: UploadFile = File(...)):
 async def handle_voice_chat(
     audio_file: UploadFile = File(...),
     session_id: str = Form("session-1"),
+    user_id: Optional[str] = Form("anonymous"),
     current_state: str = Form("INIT"),
     form_type: Optional[str] = Form(None),
     pending_value: Optional[str] = Form(None),
     collected_data: Optional[str] = Form(None),
-    language: Optional[str] = Form(None)
+    language: Optional[str] = Form(None),
+    app_language: Optional[str] = Form("en")
 ):
     """
     Unified Voice-to-Action endpoint:
@@ -140,19 +172,22 @@ async def handle_voice_chat(
             pending_value=pending_value,
             form_type=form_type,
             language=language or "en",
-            stt_engine=stt_result.get("engine", "none")
+            stt_engine=stt_result.get("engine", "none"),
+            session_id=session_id
         )
 
     transcript = stt_result.get("transcript", "").strip()
 
     chat_req = ChatRequest(
         session_id=session_id,
+        user_id=user_id,
         transcript=transcript,
         current_state=current_state,
         collected_data=parsed_collected_data,
         pending_value=pending_value,
         form_type=form_type,
-        language=language
+        language=language,
+        app_language=app_language
     )
 
     response = process_message(chat_req)
@@ -232,19 +267,22 @@ def verify_payment(request: VerifyPaymentRequest):
             "bill_month": booking_info.get("bill_month", "Current Month"),
             "amount": booking_info.get("amount") or booking_info.get("bill_amount", 0),
             "currency": "INR",
-            "receipt_number": booking_info.get("receipt_number") or f"TRUESEVA-EB-2026-{int(request.razorpay_payment_id[-6:], 36) if len(request.razorpay_payment_id) >= 6 else '98124'}"
+            "receipt_number": booking_info.get("receipt_number") or f"TRUESEVA-EB-2026-{abs(hash(request.razorpay_payment_id)) % 100000:05d}"
         })
         return {
             "status": "success",
-            "message": "Electricity bill paid and receipt generated successfully!",
+            "message": "Electricity bill paid and verified successfully! Recorded in MongoDB Atlas.",
+            "delivery_status": "RECORDED_IN_MONGODB_ATLAS (Official DISCOM bank settlement in Future Scope)",
             "order_id": request.razorpay_order_id,
             "payment_id": request.razorpay_payment_id,
             "receipt": bill_record
         }
 
+    travel_mode = booking_info.get("mode") or ("BUS" if "BUS" in str(form_type) else "FLIGHT" if "FLIGHT" in str(form_type) else "TRAIN")
     booking_record = record_ticket_payment({
         "razorpay_order_id": request.razorpay_order_id,
         "razorpay_payment_id": request.razorpay_payment_id,
+        "mode": travel_mode,
         "train_name": booking_info.get("train_name", ""),
         "source": booking_info.get("source", ""),
         "destination": booking_info.get("destination", ""),
@@ -254,12 +292,13 @@ def verify_payment(request: VerifyPaymentRequest):
         "passengers": booking_info.get("passengers", 1),
         "amount": booking_info.get("amount", 0),
         "currency": "INR",
-        "pnr": booking_info.get("pnr") or f"PNR{int(request.razorpay_payment_id[-6:], 36) if len(request.razorpay_payment_id) >= 6 else '782910'}"
+        "pnr": booking_info.get("pnr") or f"PNR{abs(hash(request.razorpay_payment_id)) % 1000000:06d}"
     })
 
     return {
         "status": "success",
-        "message": "Payment verified and booking confirmed successfully!",
+        "message": "Payment verified and booking confirmed successfully! Recorded in MongoDB Atlas.",
+        "delivery_status": "RECORDED_IN_MONGODB_ATLAS (Live IRCTC/Airline dispatch in Future Scope)",
         "order_id": request.razorpay_order_id,
         "payment_id": request.razorpay_payment_id,
         "booking": booking_record

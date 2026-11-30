@@ -130,16 +130,38 @@ Because TrueSeva is currently an early-stage prototype, all production integrati
 
 ---
 
-## 🚀 Getting Started Locally
+## 🚀 Getting Started
 
-### Prerequisites
+### Option A: One-Command Docker Setup (Zero Keys / Keyless Sandbox Mode)
+
+You can launch TrueSeva immediately using Docker Compose without needing any API keys. The application automatically starts in a keyless demonstration mode:
+
+```bash
+# Clone the repository
+git clone https://github.com/your-username/TrueSeva.git
+cd TrueSeva
+
+# Run directly with Docker Compose (No .env file or API keys required)
+docker compose up --build
+```
+- Frontend: `http://localhost:5173`
+- Backend API & Health Check: `http://localhost:8000/health`
+- Interactive Swagger Docs: `http://localhost:8000/docs`
+
+---
+
+### Option B: Local Development Setup
+
+#### Prerequisites
 - Node.js (v18+)
 - Python (v3.10+)
-- API Keys:
-  - `GROQ_API_KEY` (from the Groq Developer Console)
-  - `GEMINI_API_KEY` (from Google AI Studio)
+- (Optional) API Keys for live external integrations:
+  - `GROQ_API_KEY` (Groq speech transcription & voice)
+  - `GEMINI_API_KEY` (Google Gemini Pro reasoning & multimodal vision)
+  - `MONGODB_URI` (MongoDB Atlas chat persistence)
+  - `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET` (Razorpay payment gateway)
 
-### 1. Backend Setup
+#### 1. Backend Setup
 ```bash
 # Navigate to backend directory
 cd backend
@@ -151,17 +173,20 @@ python -m venv venv
 # Install dependencies
 pip install -r requirements.txt
 
-# Configure environment variables
-# Copy .env.example to .env and fill in your API keys
-cp .env.example .env
+# (Optional) Copy .env.example to .env and configure your keys
+# If omitted or left with placeholders, TrueSeva runs seamlessly in sandbox mode
+cp ../.env.example .env
 
-# Run FastAPI server
-uvicorn backend.app.main:app --reload --port 8000
+# Run FastAPI server (from backend directory)
+uvicorn app.main:app --reload --port 8000
+
+# Or from project root:
+# uvicorn backend.app.main:app --reload --port 8000
 ```
 - API Health Check: `http://localhost:8000/health`
 - Swagger Documentation: `http://localhost:8000/docs`
 
-### 2. Frontend Setup
+#### 2. Frontend Setup
 Open a separate terminal:
 ```bash
 # Navigate to frontend directory
@@ -173,7 +198,7 @@ npm install
 # Start Vite dev server
 npm run dev
 ```
-- Open `http://localhost:5173` in **Google Chrome** (recommended for full microphone and speech synthesis support).
+- Open `http://localhost:5173` in **Google Chrome** (recommended for Web Speech and Web Audio API support).
 
 ---
 

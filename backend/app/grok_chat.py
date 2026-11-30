@@ -148,7 +148,7 @@ def generate_grok_conversation(
 
     # 1. Try xAI Grok API if GROK_API_KEY is configured
     grok_key = os.getenv("GROK_API_KEY", "").strip()
-    if grok_key:
+    if grok_key and "your_" not in grok_key and "placeholder" not in grok_key:
         reply_text = call_grok_xai(conversation_messages, grok_key)
         if reply_text:
             engine_used = "xai_grok"
@@ -156,7 +156,7 @@ def generate_grok_conversation(
     # 2. Try Groq API (openai/gpt-oss-120b) as primary/fallback
     if not reply_text:
         groq_key = os.getenv("GROQ_API_KEY", "").strip()
-        if groq_key:
+        if groq_key and "your_" not in groq_key and "placeholder" not in groq_key:
             reply_text = call_groq_llm(conversation_messages, groq_key)
             if reply_text:
                 engine_used = "groq_llm"

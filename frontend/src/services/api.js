@@ -1,6 +1,6 @@
 // API client for TrueSeva backend
 
-const API_BASE_URL = 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 export async function sendChatMessage({
   transcript,
@@ -10,6 +10,8 @@ export async function sendChatMessage({
   formType = null,
   language = null,
   appLanguage = 'en',
+  sessionId = null,
+  userId = null,
 }) {
   try {
     const response = await fetch(`${API_BASE_URL}/api/chat/turn`, {
@@ -25,6 +27,8 @@ export async function sendChatMessage({
         form_type: formType,
         language,
         app_language: appLanguage,
+        session_id: sessionId || 'session-1',
+        user_id: userId || 'anonymous',
       }),
     });
 
@@ -36,6 +40,63 @@ export async function sendChatMessage({
   } catch (error) {
     console.warn('API error:', error);
     throw error;
+  }
+}
+
+/**
+ * Creates a brand-new chat session in MongoDB Atlas for the user
+ */
+export async function createChatSession(userId = 'anonymous', title = 'New Chat') {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/chat/session/new`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ user_id: userId, title }),
+    });
+    if (!response.ok) {
+      throw new Error(`Server returned ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.warn('createChatSession error:', error);
+    return { session_id: `session_${Date.now()}`, user_id: userId, title };
+  }
+}
+
+/**
+ * Fetches previous chat sessions for a logged-in user from MongoDB Atlas
+ */
+export async function fetchChatHistory(userId) {
+  if (!userId) return [];
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/chat/history/${userId}`);
+    if (!response.ok) {
+      throw new Error(`Server returned ${response.status}`);
+    }
+    const data = await response.json();
+    return data.sessions || [];
+  } catch (error) {
+    console.warn('fetchChatHistory error:', error);
+    return [];
+  }
+}
+
+/**
+ * Fetches messages and details for a specific chat session
+ */
+export async function fetchChatSessionMessages(sessionId) {
+  if (!sessionId) return { session: null, messages: [] };
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/chat/session/${sessionId}`);
+    if (!response.ok) {
+      throw new Error(`Server returned ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.warn('fetchChatSessionMessages error:', error);
+    return { session: null, messages: [] };
   }
 }
 
@@ -88,6 +149,9 @@ export async function sendVoiceChat({
   pendingValue = null,
   formType = null,
   language = null,
+  appLanguage = 'en',
+  sessionId = null,
+  userId = null,
 }) {
   try {
     const formData = new FormData();
@@ -98,6 +162,15 @@ export async function sendVoiceChat({
     formData.append('collected_data', JSON.stringify(collectedData || {}));
     if (language) {
       formData.append('language', language);
+    }
+    if (appLanguage) {
+      formData.append('app_language', appLanguage);
+    }
+    if (sessionId) {
+      formData.append('session_id', sessionId);
+    }
+    if (userId) {
+      formData.append('user_id', userId);
     }
 
     const response = await fetch(`${API_BASE_URL}/api/voice-chat`, {

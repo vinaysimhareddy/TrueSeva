@@ -9,7 +9,10 @@ import {
   createRazorpayOrder,
   verifyRazorpayPayment,
   extractDocumentData,
-  confirmDocumentData
+  confirmDocumentData,
+  createChatSession,
+  fetchChatHistory,
+  fetchChatSessionMessages
 } from './services/api';
 import { speakText, stopSpeaking } from './utils/speechSynthesis';
 import {
@@ -54,7 +57,8 @@ import {
   PhoneCall,
   PhoneOff,
   MicOff,
-  Sparkles
+  Sparkles,
+  History
 } from 'lucide-react';
 import LandingPage from './pages/LandingPage';
 import LanguageSelectionModal from './components/LanguageSelectionModal';
@@ -102,11 +106,80 @@ export default function App() {
   // Completely separate from UI language: detected dynamically from user's voice/text
   const [voiceLanguage, setVoiceLanguage] = useState('en');
 
+  // 3. MongoDB Atlas Chat Sessions & History State
+  const [sessionId, setSessionId] = useState(() => 'session_' + Math.random().toString(36).substring(2, 10));
+  const [chatSessions, setChatSessions] = useState([]);
+
   // Track previous sign-in status to detect login / signup transition
   const prevSignedInRef = useRef(null);
 
   // Translation helper strictly for UI language
   const t = (key) => getTranslation(key, uiLanguage);
+
+  const loadUserChatHistory = async (userId = user?.id) => {
+    if (!userId) return;
+    try {
+      const list = await fetchChatHistory(userId);
+      setChatSessions(list || []);
+    } catch (err) {
+      console.warn('Could not load chat history:', err);
+    }
+  };
+
+  const handleStartNewChat = async (userId = user?.id) => {
+    stopSpeaking();
+    setIsSpeaking(false);
+    setIsListening(false);
+    setSpeechError('');
+    setInterimText('');
+    setCurrentState('INIT');
+    setPendingValue(null);
+    setCollectedData({});
+    setFormType(null);
+    setAttachment(null);
+    setShowAttachMenu(false);
+    setHasStartedChat(false);
+    setMessages([]);
+
+    try {
+      const newSess = await createChatSession(userId || 'anonymous', 'New Chat');
+      if (newSess?.session_id) {
+        setSessionId(newSess.session_id);
+      }
+    } catch (err) {
+      setSessionId(`session_${Date.now()}`);
+    }
+
+    if (userId) {
+      loadUserChatHistory(userId);
+    }
+  };
+
+  const handleOpenPastSession = async (pastSessionId) => {
+    try {
+      const data = await fetchChatSessionMessages(pastSessionId);
+      if (data && data.messages) {
+        setSessionId(pastSessionId);
+        const formatted = data.messages.map((m, idx) => ({
+          id: m._id || `msg-${idx}-${Date.now()}`,
+          sender: m.role,
+          text: m.display_text,
+          speechText: m.spoken_text,
+          spokenLanguage: m.detected_language || 'en',
+          timestamp: m.timestamp ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Earlier'
+        }));
+        setMessages(formatted);
+        setHasStartedChat(formatted.length > 0);
+        if (data.session) {
+          setCurrentState(data.session.active_state || 'INIT');
+          setFormType(data.session.active_flow || null);
+          setCollectedData(data.session.context_slots || {});
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load past session:', err);
+    }
+  };
 
   const handleLanguageChange = (langCode) => {
     const finalLang = langCode || 'en';
@@ -171,16 +244,20 @@ export default function App() {
         }
         setShowLanguageModal(false);
 
-        // If user just completed login, enter app in their saved language
+        // If user just completed login, enter app in their saved language with a FRESH New Chat
         if (wasLoggedOut) {
           setCurrentView('app');
+          handleStartNewChat(user.id);
         }
+        loadUserChatHistory(user.id);
       } else {
-        // New user / no language set yet: prompt language selection modal
+        // New user / no language set yet: prompt language selection modal with a fresh New Chat
         if (wasLoggedOut) {
           setCurrentView('app');
           setShowLanguageModal(true);
+          handleStartNewChat(user.id);
         }
+        loadUserChatHistory(user.id);
       }
     } else {
       // Logged out: Always stay on Landing Page in English, unless in test view (?view=app or localStorage)
@@ -649,7 +726,10 @@ export default function App() {
         collectedData,
         pendingValue,
         formType,
-        language: voiceLanguage
+        language: voiceLanguage,
+        appLanguage: uiLanguage || 'en',
+        sessionId,
+        userId: user?.id || 'anonymous'
       });
 
       setIsLoading(false);
@@ -668,6 +748,13 @@ export default function App() {
 
       setCurrentState(response.next_state);
       setPendingValue(response.pending_value || null);
+
+      if (response.session_id) {
+        setSessionId(response.session_id);
+      }
+      if (user?.id) {
+        loadUserChatHistory(user.id);
+      }
 
       // Track voice language separately from UI language
       if (response.language) {
@@ -705,6 +792,13 @@ export default function App() {
 
       setMessages((prev) => [...prev, botMsg]);
       speakBotMessage(response.speech_text || botText, response.language || voiceLanguage || 'en');
+
+      // Seamless Auto-Trigger: Open Razorpay checkout modal when ready to pay
+      if (response.status === 'ready_to_pay' && response.ticket_data) {
+        setTimeout(() => {
+          handleRazorpayCheckout(response.ticket_data);
+        }, 1200);
+      }
     } catch (err) {
       setIsLoading(false);
       setInterimText('');
@@ -836,11 +930,20 @@ export default function App() {
         formType,
         language: voiceLanguage,
         appLanguage: uiLanguage || 'en',
+        sessionId,
+        userId: user?.id || 'anonymous',
       });
 
       setIsLoading(false);
       setCurrentState(response.next_state);
       setPendingValue(response.pending_value || null);
+
+      if (response.session_id) {
+        setSessionId(response.session_id);
+      }
+      if (user?.id) {
+        loadUserChatHistory(user.id);
+      }
 
       // Auto-detected spoken language from Grok/Backend
       const detectedSpokenLang = response.detected_language || response.language || voiceLanguage || 'en';
@@ -881,6 +984,13 @@ export default function App() {
 
       setMessages((prev) => [...prev, botMsg]);
       speakBotMessage(spokenAudio, detectedSpokenLang);
+
+      // Seamless Auto-Trigger: Open Razorpay checkout modal when ready to pay
+      if (response.status === 'ready_to_pay' && response.ticket_data) {
+        setTimeout(() => {
+          handleRazorpayCheckout(response.ticket_data);
+        }, 1200);
+      }
     } catch (err) {
       setIsLoading(false);
       console.error('Failed to communicate with TrueSeva backend:', err);
@@ -933,19 +1043,7 @@ export default function App() {
 
   // Reset / Start New Task
   const handleStartNewTask = () => {
-    stopSpeaking();
-    setIsSpeaking(false);
-    setIsListening(false);
-    setSpeechError('');
-    setInterimText('');
-    setCurrentState('INIT');
-    setPendingValue(null);
-    setCollectedData({});
-    setFormType(null);
-    setAttachment(null);
-    setShowAttachMenu(false);
-    setHasStartedChat(false);
-    setMessages([]);
+    handleStartNewChat(user?.id);
 
     const taskGreetings = {
       en: 'Welcome to TrueSeva! Please speak what you want to do: Ticket Booking, Electricity Bill Payment, or Document Auto-Fill.',
@@ -1145,11 +1243,11 @@ export default function App() {
               id: `pay-success-${Date.now()}`,
               sender: 'assistant',
               text: isBill
-                ? `⚡ Payment of ₹${orderData.amount / 100} Successful & Verified!\n• Receipt No: ${confirmedRef}\n• Board: ${ticketData.board_name || 'Electricity Board'}\n• Consumer No: ${ticketData.consumer_number || '1029384756'}\n• Payment ID: ${response.razorpay_payment_id}\nYour electricity bill is PAID and saved in MongoDB Atlas!`
-                : `🎉 Payment of ₹${orderData.amount / 100} Successful & Verified!\n• Reference/PNR: ${confirmedRef}\n• Payment ID: ${response.razorpay_payment_id}\n• Order ID: ${response.razorpay_order_id}\nYour ticket is CONFIRMED and recorded in MongoDB Atlas!`,
+                ? `⚡ Payment of ₹${orderData.amount / 100} Successful & Verified!\n• Receipt No: ${confirmedRef}\n• Board: ${ticketData.board_name || 'Electricity Board'}\n• Consumer No: ${ticketData.consumer_number || '1029384756'}\n• Payment ID: ${response.razorpay_payment_id}\n• Status: PAID & Verified\n• Delivery Status: Recorded in MongoDB Atlas (Official DISCOM settlement in Future Scope)`
+                : `🎉 Payment of ₹${orderData.amount / 100} Successful & Verified!\n• Reference/PNR: ${confirmedRef}\n• Payment ID: ${response.razorpay_payment_id}\n• Order ID: ${response.razorpay_order_id}\n• Status: CONFIRMED\n• Delivery Status: Recorded in MongoDB Atlas (Live IRCTC/Airline dispatch in Future Scope)`,
               speechText: isBill
-                ? `Electricity bill payment of rupees ${orderData.amount / 100} is successful and verified with receipt ${confirmedRef}.`
-                : `Payment successful! Your ticket has been confirmed with reference ${confirmedRef}. Have a safe journey!`,
+                ? `Electricity bill payment of rupees ${orderData.amount / 100} is successful and verified with receipt ${confirmedRef}. Recorded in MongoDB Atlas.`
+                : `Payment successful! Your ticket has been confirmed with reference ${confirmedRef} and saved in MongoDB Atlas. Have a safe journey!`,
               spokenLanguage: voiceLanguage || 'en',
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               ticket_data: {
@@ -1192,8 +1290,8 @@ export default function App() {
             const failureMsg = {
               id: `pay-err-${Date.now()}`,
               sender: 'assistant',
-              text: `⚠️ Payment signature verification failed: ${vErr.message || 'Signature mismatch'}. Payment ID: ${response.razorpay_payment_id}`,
-              speechText: 'Payment verification failed. Please try again.',
+              text: `⚠️ Payment signature verification failed: ${vErr.message || 'Signature mismatch'}. Payment ID: ${response.razorpay_payment_id}\nStatus remains PENDING_PAYMENT.`,
+              speechText: 'Payment verification failed. Your booking status remains pending payment. Please try again.',
               spokenLanguage: voiceLanguage || 'en',
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             };
@@ -1206,6 +1304,16 @@ export default function App() {
             console.log('[Razorpay] Checkout modal dismissed by user');
             setIsProcessingPayment(false);
             setPaymentFeedback(null);
+            const cancelMsg = {
+              id: `pay-cancel-${Date.now()}`,
+              sender: 'assistant',
+              text: '⚠️ Payment was not completed. Your booking status remains PENDING_PAYMENT.\nYou can tap the button on the card below anytime to complete payment and confirm your booking.',
+              speechText: 'Payment was not completed. You can tap the payment button anytime to retry.',
+              spokenLanguage: voiceLanguage || 'en',
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            };
+            setMessages((prev) => [...prev, cancelMsg]);
+            speakBotMessage('Payment was not completed. You can tap the payment button anytime to retry.', voiceLanguage || 'en');
           }
         }
       };
@@ -1215,7 +1323,16 @@ export default function App() {
         console.warn('[Razorpay] Payment failed:', resp.error);
         setIsProcessingPayment(false);
         setPaymentFeedback(null);
-        alert(`Payment Failed: ${resp.error.description || resp.error.reason || 'Transaction could not be completed.'}`);
+        const failMsg = {
+          id: `pay-fail-${Date.now()}`,
+          sender: 'assistant',
+          text: `⚠️ Payment Failed: ${resp.error?.description || resp.error?.reason || 'Transaction could not be completed.'}\nStatus: PENDING_PAYMENT. You can tap 'Pay' to retry.`,
+          speechText: 'Payment could not be completed. Your booking remains pending payment.',
+          spokenLanguage: voiceLanguage || 'en',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        };
+        setMessages((prev) => [...prev, failMsg]);
+        speakBotMessage('Payment could not be completed. You can tap the payment button to retry.', voiceLanguage || 'en');
       });
 
       rzpInstance.open();
@@ -1259,6 +1376,8 @@ export default function App() {
       spokenLanguage: voiceLanguage || 'en',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       document_data: docData,
+      extracted_text: result.extracted_text || '',
+      extracted_fields: result.extracted_fields || docData,
     };
 
     setMessages((prev) => [...prev, docMsg]);
@@ -1484,6 +1603,39 @@ export default function App() {
                     </span>
                   </div>
                 </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Chat History Section (Stored in MongoDB Atlas) */}
+        {chatSessions.length > 0 && (
+          <div className="past-tasks-section" style={{ marginTop: '14px' }}>
+            <div className="section-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Chat History</span>
+              <span style={{ fontSize: '10px', color: '#0369A1', background: '#E0F2FE', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>MongoDB</span>
+            </div>
+            <div className="task-list">
+              {chatSessions.slice(0, 5).map((s) => (
+                <button
+                  type="button"
+                  key={s.session_id}
+                  className={`task-item ${sessionId === s.session_id ? 'active' : ''}`}
+                  onClick={() => handleOpenPastSession(s.session_id)}
+                  title={`Open chat from ${new Date(s.updated_at).toLocaleDateString()}`}
+                >
+                  <div className="task-icon-container" style={{ color: '#0284C7' }}>
+                    <History size={16} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', textAlign: 'left' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                      {s.title || (s.active_flow ? s.active_flow.replace('_', ' ') : 'Conversation')}
+                    </span>
+                    <span style={{ fontSize: '10px', color: '#64748B' }}>
+                      {new Date(s.updated_at).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                </button>
               ))}
             </div>
           </div>
@@ -1922,12 +2074,31 @@ export default function App() {
                                 <span style={{ color: '#64748B', display: 'block', fontSize: '11px' }}>State / Region</span>
                                 <span style={{ fontWeight: '700', color: '#0F172A' }}>{msg.document_data.state || msg.document_data.district || 'India'}</span>
                               </div>
+                              {msg.document_data.consumer_number && (
+                                <div>
+                                  <span style={{ color: '#64748B', display: 'block', fontSize: '11px' }}>Consumer Number</span>
+                                  <span style={{ fontWeight: '700', color: '#0F172A' }}>{msg.document_data.consumer_number}</span>
+                                </div>
+                              )}
+                              {msg.document_data.bill_amount && (
+                                <div>
+                                  <span style={{ color: '#64748B', display: 'block', fontSize: '11px' }}>Bill Amount</span>
+                                  <span style={{ fontWeight: '700', color: '#B45309' }}>₹{msg.document_data.bill_amount}</span>
+                                </div>
+                              )}
                             </div>
 
                             {msg.document_data.masked_id && (
                               <div style={{ marginTop: '8px', background: '#FFFFFF', padding: '6px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ color: '#64748B' }}>Masked ID:</span>
                                 <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#0F766E' }}>{msg.document_data.masked_id}</span>
+                              </div>
+                            )}
+
+                            {msg.extracted_text && (
+                              <div style={{ marginTop: '8px', padding: '8px 10px', background: '#FFFFFF', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11px', color: '#334155', maxHeight: '90px', overflowY: 'auto', whiteSpace: 'pre-line' }}>
+                                <span style={{ fontWeight: '600', color: '#0F766E', display: 'block', marginBottom: '2px' }}>📄 Full Verbatim Text:</span>
+                                {msg.extracted_text}
                               </div>
                             )}
 
@@ -2159,12 +2330,31 @@ export default function App() {
                                 <span style={{ color: '#64748B', display: 'block', fontSize: '11px' }}>State / Region</span>
                                 <span style={{ fontWeight: '700', color: '#0F172A' }}>{msg.document_data.state || msg.document_data.district || 'India'}</span>
                               </div>
+                              {msg.document_data.consumer_number && (
+                                <div>
+                                  <span style={{ color: '#64748B', display: 'block', fontSize: '11px' }}>Consumer Number</span>
+                                  <span style={{ fontWeight: '700', color: '#0F172A' }}>{msg.document_data.consumer_number}</span>
+                                </div>
+                              )}
+                              {msg.document_data.bill_amount && (
+                                <div>
+                                  <span style={{ color: '#64748B', display: 'block', fontSize: '11px' }}>Bill Amount</span>
+                                  <span style={{ fontWeight: '700', color: '#B45309' }}>₹{msg.document_data.bill_amount}</span>
+                                </div>
+                              )}
                             </div>
 
                             {msg.document_data.masked_id && (
                               <div style={{ marginTop: '8px', background: '#FFFFFF', padding: '6px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ color: '#64748B' }}>Masked ID:</span>
                                 <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#0F766E' }}>{msg.document_data.masked_id}</span>
+                              </div>
+                            )}
+
+                            {msg.extracted_text && (
+                              <div style={{ marginTop: '8px', padding: '8px 10px', background: '#FFFFFF', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11px', color: '#334155', maxHeight: '90px', overflowY: 'auto', whiteSpace: 'pre-line' }}>
+                                <span style={{ fontWeight: '600', color: '#0F766E', display: 'block', marginBottom: '2px' }}>📄 Full Verbatim Text:</span>
+                                {msg.extracted_text}
                               </div>
                             )}
 

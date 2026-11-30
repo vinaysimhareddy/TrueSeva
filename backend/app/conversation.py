@@ -26,9 +26,22 @@ from .languages import (
     TAMIL_LATIN_SIGS,
     HINGLISH_LATIN_SIGS
 )
+from .chat_persistence import (
+    create_chat_session,
+    get_chat_session,
+    update_chat_session,
+    save_chat_message,
+    get_session_messages,
+    retrieve_user_context_rag
+)
+from .conversation_rag import (
+    handle_followup_with_rag,
+    is_explicit_restart
+)
 
 class ChatRequest(BaseModel):
     session_id: Optional[str] = "session-1"
+    user_id: Optional[str] = "anonymous"
     transcript: str
     current_state: Optional[str] = "INIT"
     collected_data: Optional[Dict[str, Any]] = None
@@ -38,6 +51,8 @@ class ChatRequest(BaseModel):
     app_language: Optional[str] = "en"
 
 class ChatResponse(BaseModel):
+    session_id: Optional[str] = None
+    user_id: Optional[str] = None
     recognized_intent: str
     next_state: str
     question_hindi: str
@@ -795,13 +810,15 @@ def _process_message_internal(request: ChatRequest) -> ChatResponse:
                 LANG_TAMIL: f"ரேஸர்பே பக்கம் திறக்கப்படுகிறது. உங்கள் டிக்கெட்டை உறுதிப்படுத்த {fare} செலுத்தவும்."
             }
             reply = prompts.get(current_lang, prompts[LANG_ENGLISH])
+            ticket["status"] = "PENDING_PAYMENT"
+            data["ticket_preview"] = ticket
             return ChatResponse(
                 recognized_intent=f"{mode}_BOOKING",
                 next_state="TICKET_CONFIRM_BOOKING",
                 question_hindi=reply,
-                question_english=f"Opening Razorpay for {fare}...",
+                question_english=f"Opening Razorpay Checkout for {fare}...",
                 speech_text=reply,
-                status="ticket_preview",
+                status="ready_to_pay",
                 collected_data=data,
                 form_type=data.get("form_type", f"{mode}_TICKET"),
                 language=current_lang,
@@ -1423,55 +1440,51 @@ def _process_message_internal(request: ChatRequest) -> ChatResponse:
         )
 
     if state == "TRAIN_CONFIRM_BOOKING":
+        fare = data.get("fare", "₹640")
+        train_name = data.get("train_name", "Selected Train")
+
         if is_affirmative(transcript):
-            random_num = random.randint(1000, 9999)
-            pnr = f"2489-0192-{random_num}"
-            app_num = f"TRUESEVA-RAIL-2026-{random_num}"
-            data["pnr"] = pnr
-            data["application_number"] = app_num
-            data["form_type"] = "TRAIN_TICKET"
-
-            save_application(data)
-
-            final_ticket = {
-                "train_name": data.get("train_name", "Shatabdi Express"),
-                "from_to": data.get("route", "New Delhi → Jaipur"),
+            # Strict Zero-Dummy Payment Gate: Never claim completed or save fake PNR before payment!
+            pending_ticket = {
+                "train_name": train_name,
+                "from_to": data.get("route", "Origin → Destination"),
                 "departure": data.get("departure", "Tomorrow, 07:30 AM"),
                 "seat": data.get("seat_preference", "Window Seat (Lower)"),
-                "fare": data.get("fare", "₹640"),
+                "fare": fare,
                 "passengers": data.get("passengers", "1 Adult"),
-                "pnr": pnr,
-                "application_number": app_num,
-                "status": "CONFIRMED"
+                "status": "PENDING_PAYMENT"
+            }
+            data["ticket_preview"] = pending_ticket
+
+            prompts_text = {
+                LANG_HINDI: f"बुकिंग विवरण स्वीकृत! कुल किराया {fare} है। रेज़रपे पेमेंट खोला जा रहा है। टिकट कन्फर्म करने के लिए भुगतान पूरा करें।",
+                LANG_ENGLISH: f"Booking details confirmed! Total fare: {fare}. Opening Razorpay Checkout now. Please complete payment to confirm your booking.",
+                LANG_HINGLISH: f"Booking summary confirm ho gaya! Total fare {fare} hai. Razorpay checkout open ho raha hai, payment complete karein.",
+                LANG_TELUGU: f"బుకింగ్ వివరాలు నిర్ధారించబడ్డాయి! మొత్తం ఛార్జీ {fare}. టికెట్ కన్ఫర్మ్ చేయడానికి చెల్లింపు పూర్తి చేయండి.",
+                LANG_TAMIL: f"முன்பதிவு விவரங்கள் உறுதி செய்யப்பட்டன! கட்டணம் {fare}. டிக்கெட்டை உறுதிப்படுத்த பணம் செலுத்தவும்."
+            }
+            prompts_speech = {
+                LANG_HINDI: f"बुकिंग विवरण स्वीकृत। कुल किराया {fare} है। टिकट कन्फर्म करने के लिए कृपया रेज़रपे से भुगतान पूरा करें।",
+                LANG_ENGLISH: f"Booking confirmed. Total fare is {fare}. Opening Razorpay payment checkout now. Please complete the payment.",
+                LANG_HINGLISH: f"Booking confirm ho gaya. Total fare {fare} hai. Ticket confirm karne ke liye payment complete karein.",
+                LANG_TELUGU: f"మొత్తం ఛార్జీ {fare}. టికెట్ కన్ఫర్మ్ చేయడానికి దయచేసి చెల్లింపు పూర్తి చేయండి.",
+                LANG_TAMIL: f"கட்டணம் {fare}. டிக்கெட்டை உறுதிப்படுத்த பணம் செலுத்தவும்."
             }
 
-            resp_text = (
-                f"बधाई हो! आपकी ट्रेन टिकट सफलतापूर्वक बुक हो गई है!\n"
-                f"• PNR संख्या: {pnr}\n"
-                f"• ट्रेन: {data.get('train_name')}\n"
-                f"• यात्रा मार्ग: {data.get('route')}\n"
-                f"• सीट: {data.get('seat_preference')}\n"
-                f"• कुल किराया: {data.get('fare')}\n\n"
-                f"टिकट का विवरण नीचे कार्ड में उपलब्ध है।"
-            )
-
-            resp_speech = (
-                f"बधाई हो! आपकी टिकट सफलतापूर्वक बुक हो गई है। पीएनआर नंबर है {pnr}। "
-                f"शुभ यात्रा! TrueSeva में आपका स्वागत है।"
-            )
+            resp_text = prompts_text.get(current_lang, prompts_text[LANG_ENGLISH])
+            resp_speech = prompts_speech.get(current_lang, prompts_speech[LANG_ENGLISH])
 
             return ChatResponse(
                 recognized_intent="TRAIN_BOOKING",
-                next_state="SUBMITTED",
+                next_state="TRAIN_CONFIRM_BOOKING",
                 question_hindi=resp_text,
-                question_english=f"Ticket booked successfully! PNR: {pnr}. Have a safe journey!",
+                question_english=prompts_text[LANG_ENGLISH],
                 speech_text=resp_speech,
-                status="submitted",
+                status="ready_to_pay",
                 collected_data=data,
-                application_number=app_num,
                 form_type="TRAIN_TICKET",
                 language=current_lang,
-                ticket_data=final_ticket
+                ticket_data=pending_ticket
             )
         else:
             return ChatResponse(
@@ -3167,18 +3180,193 @@ def _process_message_internal(request: ChatRequest) -> ChatResponse:
 
 def process_message(request: ChatRequest) -> ChatResponse:
     """
-    TrueSeva Core Conversation Router with Multilingual Routing Contract:
-    1. Spoken Language: Auto-detected from transcript (Grok/FastAPI) -> spoken_text & detected_language
-    2. Selected App UI Language: Kept strictly for screen display -> display_text
+    TrueSeva Core Conversation Router with Multilingual Routing Contract + RAG Memory:
+    1. Loads / creates session from MongoDB Atlas.
+    2. Hydrates slots & checks if user query is a follow-up on offered options (train timings, fares, etc.).
+    3. If follow-up, uses Gemini RAG to answer without resetting flow.
+    4. Otherwise, executes core state machine.
+    5. Saves turns to chat_messages and updates chat_sessions in MongoDB Atlas.
+    6. Returns ChatResponse with session_id, display_text (app_language), spoken_text (vernacular).
     """
+    import uuid
+    session_id = request.session_id or f"session_{uuid.uuid4().hex[:12]}"
+    user_id = request.user_id or "anonymous"
+
+    # Fetch or create session in MongoDB Atlas
+    session = get_chat_session(session_id)
+    if not session:
+        session = create_chat_session(user_id=user_id, session_id=session_id)
+
+    active_flow = session.get("active_flow")
+    active_state = session.get("active_state") or request.current_state or "INIT"
+    context_slots = dict(session.get("context_slots") or {})
+    offered_options = list(session.get("offered_options") or [])
+
+    # Check for explicit restart
+    if is_explicit_restart(request.transcript):
+        update_chat_session(session_id, {
+            "active_flow": None,
+            "active_state": "INIT",
+            "context_slots": {},
+            "offered_options": []
+        })
+        request.current_state = "INIT"
+        request.collected_data = {}
+        active_flow = None
+        offered_options = []
+    else:
+        # Hydrate slots from session memory
+        if not request.collected_data and context_slots:
+            request.collected_data = dict(context_slots)
+        elif request.collected_data and context_slots:
+            merged = dict(context_slots)
+            merged.update(request.collected_data)
+            request.collected_data = merged
+
+    # If state was passed as INIT but we have active_flow and offered_options,
+    # or if in TRAIN_SHOW_OPTIONS:
+    is_options_active = (
+        (offered_options and len(offered_options) > 0) or
+        (request.current_state in ["TRAIN_SHOW_OPTIONS", "TICKET_SHOW_OPTIONS", "TICKET_CONFIRM_BOOKING"]) or
+        (active_state in ["TRAIN_SHOW_OPTIONS", "TICKET_SHOW_OPTIONS", "TICKET_CONFIRM_BOOKING"])
+    )
+
+    active_fallback = request.language or "en"
+    detected_lang = detect_language(request.transcript or "", default_lang=active_fallback)
+    if not detected_lang or detected_lang == "unknown":
+        detected_lang = "en"
+
+    # Step 1: Immediately persist incoming user utterance to MongoDB Atlas
+    save_chat_message(
+        session_id=session_id,
+        role="user",
+        display_text=request.transcript,
+        spoken_text=request.transcript,
+        detected_language=detected_lang,
+        user_id=user_id
+    )
+
+    # Step 2: Retrieve full RAG context (recent 15 messages + cross-session facts + past bookings)
+    user_rag_context = retrieve_user_context_rag(user_id=user_id, current_query=request.transcript, session_id=session_id)
+
+    if is_options_active and not is_explicit_restart(request.transcript):
+        # Retrieve recent turns for RAG grounding
+        recent_msgs = get_session_messages(session_id, limit=12)
+        rag_history = [{"role": m.get("role"), "text": m.get("display_text") or m.get("spoken_text")} for m in recent_msgs]
+
+        rag_res = handle_followup_with_rag(
+            transcript=request.transcript,
+            active_flow=active_flow or request.form_type or "TRAIN_BOOKING",
+            active_state=request.current_state or active_state,
+            context_slots=request.collected_data or context_slots,
+            offered_options=offered_options,
+            recent_messages=rag_history,
+            spoken_language=detected_lang,
+            app_language=request.app_language or "en",
+            past_context=user_rag_context
+        )
+
+        if rag_res:
+            intent_type = rag_res.get("intent_type")
+            if intent_type in ["INFO_QUERY", "GENERAL_FOLLOWUP"]:
+                resp = ChatResponse(
+                    session_id=session_id,
+                    user_id=user_id,
+                    recognized_intent=active_flow or "TRAIN_BOOKING",
+                    next_state="TRAIN_SHOW_OPTIONS",
+                    question_hindi=rag_res.get("display_text", ""),
+                    question_english=rag_res.get("display_text", ""),
+                    speech_text=rag_res.get("spoken_text", ""),
+                    status="options",
+                    collected_data=request.collected_data or context_slots,
+                    form_type=active_flow or "TRAIN_TICKET",
+                    language=detected_lang,
+                    display_text=rag_res.get("display_text", ""),
+                    spoken_text=rag_res.get("spoken_text", ""),
+                    detected_language=detected_lang,
+                    options_data={"trains": offered_options, "route": (request.collected_data or {}).get("route")},
+                    ticket_data=(request.collected_data or {}).get("ticket_preview")
+                )
+                save_chat_message(session_id, "assistant", resp.display_text, resp.spoken_text, detected_lang, metadata={"next_state": "TRAIN_SHOW_OPTIONS", "form_type": resp.form_type}, user_id=user_id)
+                update_chat_session(session_id, {
+                    "active_flow": active_flow or "TRAIN_BOOKING",
+                    "active_state": "TRAIN_SHOW_OPTIONS",
+                    "context_slots": resp.collected_data,
+                    "offered_options": offered_options
+                })
+                return resp
+
+            elif intent_type == "SELECT_OPTION":
+                sel_idx = rag_res.get("selected_option_index")
+                sel_name = rag_res.get("selected_option_name")
+                chosen_opt = None
+                if sel_idx is not None and 0 <= sel_idx < len(offered_options):
+                    chosen_opt = offered_options[sel_idx]
+                elif sel_name:
+                    for opt in offered_options:
+                        if sel_name.lower() in (opt.get("name") or opt.get("train_name", "")).lower():
+                            chosen_opt = opt
+                            break
+                if not chosen_opt and offered_options:
+                    chosen_opt = offered_options[0]
+
+                data = dict(request.collected_data or context_slots)
+                train_name = chosen_opt.get("name") or chosen_opt.get("train_name") or "Selected Train"
+                dep = chosen_opt.get("departure") or "Tomorrow"
+                classes = chosen_opt.get("classes") or []
+                fare = chosen_opt.get("fare") or (classes[0].get("price") if classes else "₹480")
+                class_name = chosen_opt.get("class_name") or (classes[0].get("name") if classes else "Standard")
+
+                data["train_name"] = train_name
+                data["departure"] = dep
+                data["fare"] = fare
+                data["class_type"] = class_name
+                route = data.get("route") or f"{data.get('origin', 'City A')} → {data.get('destination', 'City B')}"
+
+                ticket = {
+                    "train_name": f"{train_name} • {class_name}",
+                    "from_to": route,
+                    "departure": dep,
+                    "seat": f"{data.get('seat_preference', 'Window Seat')} (Confirmed)",
+                    "fare": str(fare),
+                    "passengers": data.get("passengers", "1 Adult"),
+                    "status": "READY_FOR_CONFIRMATION"
+                }
+                data["ticket_preview"] = ticket
+
+                resp_disp = f"Selected {train_name} ({fare}). Departure: {dep}. Would you like to confirm this booking? Say 'Yes confirm' or 'Book ticket'."
+                resp_spoken = f"Selected {train_name}. Fare is {fare}. Departure is {dep}. Would you like to confirm this ticket? Say yes confirm."
+
+                resp = ChatResponse(
+                    session_id=session_id,
+                    user_id=user_id,
+                    recognized_intent="TRAIN_BOOKING",
+                    next_state="TRAIN_CONFIRM_BOOKING",
+                    question_hindi=resp_disp,
+                    question_english=resp_disp,
+                    speech_text=resp_spoken,
+                    status="ticket_preview",
+                    collected_data=data,
+                    form_type="TRAIN_TICKET",
+                    language=detected_lang,
+                    display_text=resp_disp,
+                    spoken_text=resp_spoken,
+                    detected_language=detected_lang,
+                    ticket_data=ticket
+                )
+                save_chat_message(session_id, "assistant", resp_disp, resp_spoken, detected_lang, metadata={"next_state": "TRAIN_CONFIRM_BOOKING", "form_type": "TRAIN_TICKET"}, user_id=user_id)
+                update_chat_session(session_id, {
+                    "active_flow": "TRAIN_BOOKING",
+                    "active_state": "TRAIN_CONFIRM_BOOKING",
+                    "context_slots": data,
+                    "offered_options": offered_options
+                })
+                return resp
+
+    # Core State Machine
     raw_response = _process_message_internal(request)
 
     # 1. Determine spoken language detected from user's voice / transcript
-    active_fallback = request.language or raw_response.language or LANG_ENGLISH
-    detected_lang = detect_language(request.transcript or "", default_lang=active_fallback)
-    if not detected_lang or detected_lang == "unknown":
-        detected_lang = raw_response.language or "en"
-
     raw_response.detected_language = detected_lang
     raw_response.spoken_text = raw_response.speech_text or raw_response.question_hindi or raw_response.question_english
     raw_response.language = detected_lang
@@ -3204,5 +3392,34 @@ def process_message(request: ChatRequest) -> ChatResponse:
             raw_response.display_text = q_text or q_sub or raw_response.question_english or raw_response.question_hindi
         except Exception:
             raw_response.display_text = raw_response.question_english or raw_response.question_hindi
+
+    # 3. Extract and cache newly found offered options (trains/buses/flights)
+    new_options = offered_options
+    if raw_response.options_data:
+        trains = raw_response.options_data.get("trains")
+        if trains and isinstance(trains, list):
+            new_options = trains
+        elif "options" in raw_response.options_data:
+            new_options = raw_response.options_data.get("options", [])
+
+    raw_response.session_id = session_id
+    raw_response.user_id = user_id
+
+    # 4. Save assistant reply to MongoDB Atlas chat_messages & update chat_sessions
+    save_chat_message(
+        session_id=session_id,
+        role="assistant",
+        display_text=raw_response.display_text,
+        spoken_text=raw_response.spoken_text,
+        detected_language=detected_lang,
+        metadata={"next_state": raw_response.next_state, "form_type": raw_response.form_type},
+        user_id=user_id
+    )
+    update_chat_session(session_id, {
+        "active_flow": raw_response.form_type or active_flow,
+        "active_state": raw_response.next_state,
+        "context_slots": raw_response.collected_data,
+        "offered_options": new_options
+    })
 
     return raw_response
